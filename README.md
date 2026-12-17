@@ -19,6 +19,8 @@ npm run test:mongodb
 npm run setup:hash      # run twice: user + admin
 netlify dev            # http://localhost:8888
 ```
+## Live Site:
+https://resume-vault-jay.netlify.app/
 
 ## Scripts
 - `dev` / `build` / `preview`
