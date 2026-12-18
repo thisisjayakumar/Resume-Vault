@@ -16,7 +16,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "audit": "npm audit --omit=dev"
+    "audit": "npm audit --omit=dev",
+    "migrate:multi-user": "node scripts/migrate-multi-user.js"
   },
   "dependencies": {
     "@react-three/drei": "^9.92.7",
@@ -28,7 +29,8 @@
     "react": "^18.2.0",
     "react-dom": "^18.2.0",
     "react-hot-toast": "^2.4.1",
-    "three": "^0.160.0"
+    "three": "^0.160.0",
+    "react-router-dom": "^6.28.0"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",

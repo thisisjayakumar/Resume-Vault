@@ -6,73 +6,39 @@ import dotenv from 'dotenv'
 dotenv.config()
 
 async function testMongoDB() {
-  console.log('🧪 Testing MongoDB Connection...\n')
-
   if (!process.env.MONGODB_URI) {
-    console.error('❌ MONGODB_URI not found in .env file')
+    console.error('MONGODB_URI not found in .env file')
     process.exit(1)
   }
 
-  let client
-
+  const client = await MongoClient.connect(process.env.MONGODB_URI)
   try {
-    // Connect
-    console.log('1️⃣ Connecting to MongoDB...')
-    client = await MongoClient.connect(process.env.MONGODB_URI)
-    console.log('✅ Connected successfully\n')
-
     const db = client.db(process.env.MONGODB_DB_NAME || 'database')
 
-    // Test ip_attempts collection
-    console.log('2️⃣ Testing ip_attempts collection...')
-    const ipCollection = db.collection('ip_attempts')
-    
-    const testIP = '127.0.0.1'
-    await ipCollection.insertOne({
-      ip: testIP,
+    const attempts = db.collection('attempts')
+    const testKey = `test:${Date.now()}`
+    await attempts.insertOne({
+      key: testKey,
       attempts: 0,
       locked: false,
-      createdAt: new Date()
+      lockExpiry: null,
+      lastAttempt: null,
+      updatedAt: new Date(),
     })
-    console.log('✅ Write test passed')
+    const found = await attempts.findOne({ key: testKey })
+    if (!found) throw new Error('Attempts write/read failed')
+    await attempts.deleteOne({ key: testKey })
 
-    const result = await ipCollection.findOne({ ip: testIP })
-    console.log('✅ Read test passed')
-
-    await ipCollection.deleteOne({ ip: testIP })
-    console.log('✅ Delete test passed\n')
-
-    // Test metadata collection
-    console.log('3️⃣ Testing metadata collection...')
-    const metaCollection = db.collection('metadata')
-    
-    const testData = await metaCollection.findOne({ key: 'versions' })
-    if (testData) {
-      console.log('✅ Versions metadata found')
-      console.log(`   Current versions: ${testData.value.length}`)
-    } else {
-      console.log('⚠️  No versions metadata found (run setup-mongodb.js first)')
-    }
-
-    // Show collections
-    console.log('\n4️⃣ Available collections:')
     const collections = await db.listCollections().toArray()
-    collections.forEach(col => {
-      console.log(`   ✓ ${col.name}`)
-    })
-
-    console.log('\n✅ All tests passed!')
-    console.log('Your MongoDB setup is working correctly.')
-
+    console.log('MongoDB connection OK')
+    console.log(`Collections: ${collections.map((c) => c.name).join(', ') || '(none)'}`)
   } catch (error) {
-    console.error('\n❌ Test failed:', error.message)
-    console.error('\nPlease run: npm run setup:mongodb')
+    console.error('MongoDB test failed:', error)
+    console.error('Run: npm run setup:mongodb')
+    process.exitCode = 1
   } finally {
-    if (client) {
-      await client.close()
-    }
+    await client.close()
   }
 }
 
 testMongoDB()
-

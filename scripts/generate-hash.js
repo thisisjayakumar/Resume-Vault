@@ -24,7 +24,7 @@ rl.question('Enter password to hash: ', async (password) => {
     console.log('\n✅ Generated hash:')
     console.log(hash)
     console.log('\n📋 Copy this hash to your .env file')
-    console.log('Example: PASSWORD_HASH=' + hash)
+    console.log('Example: BOOTSTRAP_PASSWORD_HASH=' + hash)
     console.log('\n💡 To verify this hash works with your password, run:')
     console.log('   npm run verify:hash')
   } catch (error) {

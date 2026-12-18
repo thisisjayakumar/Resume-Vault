@@ -2,53 +2,40 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import { getEnv } from './env'
 
-function jwtSecret(): string {
-  return getEnv().JWT_SECRET
-}
-function passwordHash(): string | null {
-  const v = getEnv().PASSWORD_HASH
-  return v ? v.trim() : null
-}
-function adminPasswordHash(): string | null {
-  const v = getEnv().ADMIN_PASSWORD_HASH
-  return v ? v.trim() : null
+const TOKEN_TTL = '12h'
+const MAX_ATTEMPTS = 3
+const LOCKOUT_DURATION = 24 * 60 * 60 * 1000
+
+export interface SessionTokenPayload {
+  sub: string
+  role: 'user' | 'admin'
+  tv: number
 }
 
-export async function verifyPassword(password: string): Promise<boolean> {
-  const hash = passwordHash()
-  if (!password || !hash) {
-    console.error('Password verification failed: missing password or hash')
-    return false
-  }
+export async function hashPassword(password: string): Promise<string> {
+  return bcrypt.hash(password, 10)
+}
+
+export async function verifyPasswordHash(password: string, hash: string): Promise<boolean> {
+  if (!password || !hash) return false
   try {
     return await bcrypt.compare(password, hash)
-  } catch (error) {
-    console.error('Password verification error:', error)
+  } catch {
     return false
   }
 }
 
-export async function verifyAdminPassword(password: string): Promise<boolean> {
-  const hash = adminPasswordHash()
-  if (!password || !hash) {
-    console.error('Admin password verification failed: missing password or hash')
-    return false
-  }
+export function signSessionToken(payload: SessionTokenPayload): string {
+  return jwt.sign(payload, getEnv().JWT_SECRET, { expiresIn: TOKEN_TTL })
+}
+
+export function verifySessionToken(token: string): SessionTokenPayload | null {
   try {
-    return await bcrypt.compare(password, hash)
-  } catch (error) {
-    console.error('Admin password verification error:', error)
-    return false
-  }
-}
-
-export function generateToken(payload: Record<string, unknown>): string {
-  return jwt.sign(payload, jwtSecret(), { expiresIn: '1h' })
-}
-
-export function verifyToken(token: string): Record<string, unknown> | null {
-  try {
-    return jwt.verify(token, jwtSecret()) as Record<string, unknown>
+    const decoded = jwt.verify(token, getEnv().JWT_SECRET)
+    if (typeof decoded === 'string') return null
+    if (typeof decoded.sub !== 'string' || typeof decoded.tv !== 'number') return null
+    if (decoded.role !== 'user' && decoded.role !== 'admin') return null
+    return { sub: decoded.sub, role: decoded.role, tv: decoded.tv }
   } catch {
     return null
   }
@@ -56,14 +43,12 @@ export function verifyToken(token: string): Record<string, unknown> | null {
 
 export function getClientIP(event: { headers: Record<string, string | undefined> }): string {
   return (
-    event.headers['x-forwarded-for']?.split(',')[0] ||
+    event.headers['x-forwarded-for']?.split(',')[0]?.trim() ||
+    event.headers['x-nf-client-connection-ip'] ||
     event.headers['x-real-ip'] ||
     'unknown'
   )
 }
-
-const LOCKOUT_DURATION = 24 * 60 * 60 * 1000
-const MAX_ATTEMPTS = 3
 
 export interface RateCheck {
   allowed: boolean
@@ -74,7 +59,9 @@ export interface RateCheck {
   lockExpiry?: number | null
 }
 
-export function checkRateLimit(attemptData: { locked?: boolean; lockExpiry?: number | null; attempts?: number } | null): RateCheck {
+export function checkRateLimit(
+  attemptData: { locked?: boolean; lockExpiry?: number | null; attempts?: number } | null,
+): RateCheck {
   const now = Date.now()
 
   if (attemptData && attemptData.locked) {
@@ -95,7 +82,7 @@ export function checkRateLimit(attemptData: { locked?: boolean; lockExpiry?: num
   }
 
   const attempts = attemptData?.attempts || 0
-  const remainingAttempts = MAX_ATTEMPTS - attempts
+  const remainingAttempts = Math.max(0, MAX_ATTEMPTS - attempts)
 
   if (remainingAttempts <= 0) {
     return {
@@ -116,6 +103,7 @@ export function checkRateLimit(attemptData: { locked?: boolean; lockExpiry?: num
   }
 }
 
-export async function hashPassword(password: string): Promise<string> {
-  return bcrypt.hash(password, 10)
+export const rateLimitConfig = {
+  maxAttempts: MAX_ATTEMPTS,
+  lockoutDuration: LOCKOUT_DURATION,
 }
